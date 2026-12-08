@@ -2,70 +2,163 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ピントあわせゲーム</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>ピントあわせカメラ</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="app">
-    <h1>📷 ピントあわせゲーム</h1>
 
-    <!-- スタート画面 -->
-    <section id="startScreen" class="screen">
-      <p class="lead">F値ダイヤルを1回だけ動かして、ピントを合わせよう。<br>
-        制限時間は1枚<strong>8秒</strong>。10枚ごとに腕前を判定します。</p>
-      <button id="startBtn" class="btn">🎬 スタート</button>
+    <!-- ===== ホーム（カメラ起動画面） ===== -->
+    <section id="startScreen" class="screen scroll">
+      <div class="start-top"><button class="sound-toggle pill" type="button" aria-label="音の切り替え"></button></div>
+      <div class="home">
+        <div class="lens"></div>
+        <h1>ピントあわせカメラ</h1>
+        <p class="lead">F値ダイヤルを1回だけ動かして、ピントを合わせよう。<br>
+          通常は1枚<strong>6秒</strong>（極めるは<strong>4.5秒</strong>）。早撮りで最大<strong>+5点</strong>！<br>
+          5枚ごとに「カメラマン向き・一般人・ブレブレ職人」を判定します。</p>
+        <button id="startBtn" class="btn">📷 撮影スタート</button>
+      </div>
 
       <div class="card">
-        <h2>前回の結果</h2>
+        <h2>🖼 前回の結果</h2>
         <div id="lastResult">まだ記録がありません</div>
       </div>
       <div class="card">
-        <h2>これまでの記録</h2>
+        <h2>🗂 これまでの記録</h2>
         <ul id="historyList" class="history"></ul>
         <button id="clearBtn" class="btn sub small">記録を消す</button>
       </div>
     </section>
 
-    <!-- ゲーム画面 -->
-    <section id="gameScreen" class="screen" hidden>
-      <div class="status">
-        <span id="roundLabel"></span>
-        <span id="photoLabel"></span>
-        <span id="totalLabel"></span>
-      </div>
-      <div class="timer"><div id="timerBar"></div></div>
-      <p id="timerText" class="timer-text">8.0 秒</p>
+    <!-- ===== 撮影画面 ===== -->
+    <section id="gameScreen" class="screen game" hidden>
+      <header class="topbar">
+        <span id="roundLabel" class="pill"></span>
+        <span id="timerText" class="pill rec">6.0 秒</span>
+        <button id="soundBtn" class="sound-toggle pill" type="button" aria-label="音の切り替え"></button>
+      </header>
+      <div class="timer"><div id="timerBar"></div><div class="timer-mark"></div></div>
 
-      <div class="photo-frame">
-        <img id="photo" alt="ピントを合わせる写真">
+      <div class="viewfinder">
+        <div id="photoStage" class="photo-stage">
+          <img id="photo" alt="ピントを合わせる写真">
+        </div>
+        <div class="grid"></div>
+        <div class="tags">
+          <span id="photoLabel"></span>
+          <span id="bonusBadge" class="bonus-badge" hidden>⚡ BONUS TIME</span>
+          <span class="tag">MF</span>
+        </div>
+        <div id="focusBox" class="focus-box"></div>
+
+        <!-- ボーナスタイム発生時のカットイン＆初回やり方ガイド -->
+        <div id="bonusIntro" class="bonus-intro" hidden>
+          <div class="bonus-banner">
+            <div class="bonus-kicker">✨ CHANCE EVENT ✨</div>
+            <div class="bonus-title">BONUS TIME!!</div>
+            <div id="bonusGuideText" class="bonus-guide-text" hidden>
+              <div class="guide-title">【ボーナスチャレンジのやり方】</div>
+              <div class="guide-item"><span class="icon">🔍</span> ① ズーム倍率を <strong>100%</strong> に戻す</div>
+              <div class="guide-item"><span class="icon">🔄</span> ② 反転ボタン（<strong>⇄ / ⇅</strong>）で向きを直す</div>
+              <div class="guide-item"><span class="icon">☀️</span> ③ 露出を <strong>100%</strong> 付近に合わせる</div>
+              <div class="guide-item"><span class="icon">🎯</span> ④ <strong>F値ダイヤル</strong> でピントを合わせて撮影！</div>
+            </div>
+            <button type="button" id="bonusStartBtn" class="btn small bonus-go-btn">13秒スタート！</button>
+          </div>
+        </div>
+
+        <!-- F値ダイヤル -->
+        <div class="dial">
+          <div class="f-readout">F<span id="fValue">1.4</span></div>
+          <input type="range" id="focus" min="0" max="100" value="0" aria-label="F値ダイヤル">
+        </div>
+
+        <!-- シャッター演出 -->
+        <div id="shutterFx" class="shutter-fx" aria-hidden="true">
+          <i class="blade top"></i><i class="blade bottom"></i>
+          <b class="flash"></b>
+          <span class="click-text">カシャッ!</span>
+        </div>
+
+        <!-- 撮影後のレビュー -->
+        <div id="feedback" class="sheet" hidden>
+          <p id="advice" class="advice"></p>
+          <p id="adviceSub" class="advice-sub"></p>
+        </div>
       </div>
 
-      <div class="f-readout">F <span id="fValue">1.4</span></div>
-      <div class="control">
-        <span>F1.4</span>
-        <input type="range" id="focus" min="0" max="100" value="0" aria-label="F値ダイヤル">
-        <span>F22</span>
-      </div>
+      <div class="controls">
+        <!-- ボーナスタイム中：カメラマークUIのツールバー -->
+        <div id="bonusConsole" class="bonus-console" hidden>
+          <div class="bonus-step-pill">
+            <span id="bonusStepBadge" class="step-badge">1 / 4</span>
+            <span id="bonusStepCaption" class="step-caption">ズームを 100% に戻す</span>
+          </div>
 
-      <button id="shoot" class="btn">📸 撮影する</button>
+          <!-- STEP 1: ズーム (🔍) -->
+          <div id="ctrlSize" class="cam-tool">
+            <span class="cam-icon" title="ズーム">🔍</span>
+            <input type="range" id="sizeRange" class="cam-slider" min="50" max="150" value="60" aria-label="ズーム倍率">
+            <span class="tool-val"><b id="sizeVal">60</b>%</span>
+            <button type="button" id="fitSizeBtn" class="cam-pill-btn">1.0x</button>
+          </div>
 
-      <div id="feedback" class="card" hidden>
-        <p id="score" class="score"></p>
-        <button id="next" class="btn sub">次の写真へ</button>
-      </div>
+          <!-- STEP 2: 向き・反転 (🔄 ⇄ ⇅) -->
+          <div id="ctrlFlip" class="cam-tool" hidden>
+            <span class="cam-icon" title="向き補正">🔄</span>
+            <div class="flip-btn-group">
+              <button type="button" id="flipHBtn" class="cam-pill-btn icon-btn" aria-label="左右反転" aria-pressed="false" title="左右反転">⇄</button>
+              <button type="button" id="flipVBtn" class="cam-pill-btn icon-btn" aria-label="上下反転" aria-pressed="false" title="上下反転">⇅</button>
+            </div>
+          </div>
+
+          <!-- STEP 3: 露出・明るさ (☀️) -->
+          <div id="ctrlBright" class="cam-tool" hidden>
+            <span class="cam-icon" title="露出・明るさ">☀️</span>
+            <input type="range" id="brightRange" class="cam-slider" min="40" max="160" value="55" aria-label="露出補正">
+            <span class="tool-val"><b id="brightVal">55</b>%</span>
+            <button type="button" id="fitBrightBtn" class="cam-pill-btn">±0</button>
+          </div>
+        </div>
+
+        <!-- 詳細設定 -->
+        <div class="settings" aria-label="撮影設定">
+          <div class="chip"><small>ISO</small><b id="isoVal">100</b></div>
+          <div class="chip"><small>シャッター</small><b id="ssVal">1/125</b></div>
+          <div class="chip"><small>露出</small><b id="evVal">±0</b></div>
+          <div class="chip"><small>WB</small><b>AUTO</b></div>
+          <div class="chip"><small>測距</small><b>MF</b></div>
+        </div>
+
+        <!-- 撮影モード -->
+        <nav class="modes" aria-label="撮影モード">
+          <span>タイムラプス</span>
+          <span id="modePhoto" class="active">写真</span>
+          <span id="modePro">PRO</span>
+          <span>パノラマ</span>
+        </nav>
+
+        <div class="camera-bar">
+          <div id="thumb" class="thumb"></div>
+          <button id="shoot" class="shutter-btn" aria-label="撮影する"><span></span></button>
+          <div class="flip" aria-hidden="true">⟳</div>
+        </div>
+      </div><!-- /controls -->
     </section>
 
-    <!-- 10枚ごとの結果 / 最終結果 -->
-    <section id="resultScreen" class="screen" hidden>
+    <!-- ===== 結果画面 ===== -->
+    <section id="resultScreen" class="screen scroll" hidden>
       <div class="card">
         <p id="resultTitle" class="result-title"></p>
         <p id="resultTotal" class="score"></p>
         <p id="resultVerdict" class="verdict"></p>
         <table id="resultTable" class="table"></table>
       </div>
-      <button id="resultBtn" class="btn"></button>
-      <button id="homeBtn" class="btn sub">トップへ戻る</button>
+      <button id="resultBtn" class="btn"></button><br>
+      <button id="homeBtn" class="btn sub">ホームへ戻る</button>
     </section>
   </main>
   <script src="script.js"></script>
