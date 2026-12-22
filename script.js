@@ -40,6 +40,7 @@ const SESSION_STORAGE_KEY = "focusGameHistorySession";
 const IDB_NAME = "focusGame";
 const IDB_STORE = "records";
 const IDB_KEY = "history";
+const APP_VERSION = "2026.12.22-b";   // 更新したら index.html の ?v= も同じ値に変える
 const MAX_ROUNDS = Math.floor(TOTAL_PHOTOS / PER_ROUND);
 
 const $ = id => document.getElementById(id);
@@ -105,8 +106,10 @@ function getActiveParams() {
   };
 }
 
+let memoryHistory = [];   // 保存先が使えなくても、開いている間はホームに記録を出せるようにする
+
 function loadHistory() {
-  const sources = [];
+  const sources = [memoryHistory];
   [STORAGE_KEY, SESSION_STORAGE_KEY].forEach(key => {
     try {
       const value = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key) || "[]");
@@ -142,6 +145,7 @@ async function loadIndexedHistory() {
     const db = await openHistoryDatabase();
     const tx = db.transaction(IDB_STORE, "readonly");
     const request = tx.objectStore(IDB_STORE).get(IDB_KEY);
+    tx.oncomplete = () => db.close();
     request.onsuccess = () => {
       const idbHistory = Array.isArray(request.result) ? request.result : [];
       if (!idbHistory.length) return;
@@ -164,6 +168,7 @@ function mergeHistory(...lists) {
 }
 
 async function saveHistory(list, updateStatus = true) {
+  memoryHistory = list.slice(-30);
   let persistent = false;
   let sessionOnly = false;
 
@@ -182,7 +187,7 @@ async function saveHistory(list, updateStatus = true) {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, "readwrite");
       tx.objectStore(IDB_STORE).put(list, IDB_KEY);
-      tx.oncomplete = resolve;
+      tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => reject(tx.error);
     });
     persistent = true;
@@ -197,6 +202,19 @@ async function saveHistory(list, updateStatus = true) {
     if ($("storageStatus")) $("storageStatus").textContent = message;
     if ($("roundSaveStatus")) $("roundSaveStatus").textContent = message;
   }
+}
+
+// ===== 保存状態の診断（ホームに表示） =====
+async function checkStorage() {
+  const ok = { local: false, idb: false };
+  try {
+    localStorage.setItem("focusGameProbe", "1");
+    ok.local = localStorage.getItem("focusGameProbe") === "1";
+    localStorage.removeItem("focusGameProbe");
+  } catch {}
+  try { const db = await openHistoryDatabase(); db.close(); ok.idb = true; } catch {}
+  const el = $("storageDiag");
+  if (el) el.textContent = `v${APP_VERSION} ／ 保存: ${ok.local ? "✅" : "❌"}localStorage ${ok.idb ? "✅" : "❌"}IndexedDB ／ 記録 ${loadHistory().length}件`;
 }
 
 // ===== スタート画面 =====
@@ -214,6 +232,7 @@ function renderStart() {
   $("clearBtn").hidden = h.length === 0;
   $("startBtn").textContent = tutorialDone() ? "📷 撮影スタート" : "📷 はじめる（遊び方つき）";
   show("startScreen");
+  checkStorage();
 }
 
 // ===== ゲーム進行 =====
@@ -832,6 +851,7 @@ $("clearBtn").addEventListener("click", () => {
 });
 
 $("bonusStartBtn").textContent = `${BONUS_TIME_LIMIT}秒スタート！`;
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 renderSound();
 renderStart();
 loadIndexedHistory();
