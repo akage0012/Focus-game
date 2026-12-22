@@ -58,6 +58,7 @@ let isBonusIntroActive = false;
 let timerId = null, nextId = null, startTime = 0;
 let currentTimeLimit = TIME_LIMIT;
 let fxId = null, fbId = null;
+let savedGameId = null;
 
 // ボーナスやり案内の表示フラグ
 let hasShownBonusGuideInGame = false;
@@ -117,7 +118,7 @@ function loadHistory() {
   const merged = new Map();
   sources.flat().forEach(entry => {
     if (entry && typeof entry === "object") {
-      const key = `${entry.date || ""}|${entry.total ?? ""}|${entry.verdict || ""}`;
+      const key = entry.id ? `id:${entry.id}` : `${entry.date || ""}|${entry.total ?? ""}|${entry.verdict || ""}`;
       merged.set(key, entry);
     }
   });
@@ -156,7 +157,7 @@ function mergeHistory(...lists) {
   const merged = new Map();
   lists.flat().forEach(entry => {
     if (entry && typeof entry === "object") {
-      const key = `${entry.date || ""}|${entry.total ?? ""}|${entry.verdict || ""}`;
+      const key = entry.id ? `id:${entry.id}` : `${entry.date || ""}|${entry.total ?? ""}|${entry.verdict || ""}`;
       merged.set(key, entry);
     }
   });
@@ -218,6 +219,7 @@ function renderStart() {
 function startGame() {
   order = shuffle(PHOTOS).slice(0, MAX_ROUNDS * PER_ROUND);
   round = 0; allRounds = []; isPro = false;
+  savedGameId = null;
   hasShownBonusGuideInGame = false;
   $("thumb").style.backgroundImage = "";
   startRound();
@@ -568,6 +570,7 @@ function endRound() {
     "</tr><tr>" + roundScores.map(s => `<td>${s}</td>`).join("") + "</tr>";
 
   if (last) {
+    saveCompletedGame();
     $("resultBtn").textContent = "最終結果を見る";
     $("resultBtn").onclick = finishGame;
   } else {
@@ -579,21 +582,29 @@ function endRound() {
 }
 
 // ===== 最終結果 =====
-function finishGame() {
+function saveCompletedGame(updateStatus = true) {
   const total = allRounds.reduce((a, r) => a + r.total, 0);
-  const max = MAX_ROUNDS * PER_ROUND * 100;
   const avg = total / (MAX_ROUNDS * PER_ROUND);
   const verdictInfo = getVerdict(avg);
 
-  const history = loadHistory();
-  const record = {
-    date: new Date().toLocaleString("ja-JP"),
-    total, verdict: verdictInfo.label,
-    rounds: allRounds.map(r => ({ total: r.total, pro: r.pro, icon: r.icon })),
-  };
-  const updatedHistory = mergeHistory(history, [record]);
-  saveHistory(updatedHistory);
-  if ($("storageStatus")) $("storageStatus").textContent = "記録を保存しています...";
+  if (!savedGameId) {
+    savedGameId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const history = loadHistory();
+    const record = {
+      id: savedGameId,
+      date: new Date().toLocaleString("ja-JP"),
+      total, verdict: verdictInfo.label,
+      rounds: allRounds.map(r => ({ total: r.total, pro: r.pro, icon: r.icon })),
+    };
+    const updatedHistory = mergeHistory(history, [record]);
+    saveHistory(updatedHistory, updateStatus);
+  }
+  return { total, avg, verdictInfo };
+}
+
+function finishGame() {
+  const max = MAX_ROUNDS * PER_ROUND * 100;
+  const { total, avg, verdictInfo } = saveCompletedGame();
 
   $("resultTitle").textContent = `全${MAX_ROUNDS * PER_ROUND}枚 最終結果（平均${avg.toFixed(1)}点）`;
   $("resultTotal").textContent = `${total} / ${max} 点`;
